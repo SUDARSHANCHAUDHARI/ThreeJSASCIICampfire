@@ -1,0 +1,1027 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ASCII Campfire</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=IBM+Plex+Mono:wght@400;700&display=swap">
+<style>
+/* Layout: full-bleed ASCII campfire at night; status text top and bottom-left, settings card behind the hamburger bottom-left (full width on phones). Single dark look, same shell as the ASCII snowy night. */
+:root {
+  --bg: #04060e;
+  --hud: #7d8299;
+  --gold: #ffc337;
+  --rec: #ff3b3b;
+  --ink: #e8ebf5;
+  --ink-dim: rgba(232, 235, 245, .58);
+  --card: rgba(8, 10, 20, .78);
+  --edge: rgba(232, 235, 245, .14);
+  --accent: #ff7a3c;
+  --font-display: "Chakra Petch", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-data: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: dark;
+}
+html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; }
+[hidden] { display: none !important; }   /* .panel and .nogl set display: grid, which would beat the hidden attribute */
+body { font-family: var(--font-data); color: var(--hud); }
+canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; touch-action: none; }
+canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.hud { position: fixed; font-size: 12px; line-height: 1.45; pointer-events: none; white-space: pre; }
+#hud-bl { left: 16px; bottom: calc(16px + 44px + 10px + env(safe-area-inset-bottom, 0px)); }
+#hud-tr { right: 12px; top: 10px; color: var(--gold); }
+#hud-tl { left: 12px; top: 10px; color: var(--rec); }
+
+.menu-btn {
+  position: fixed; left: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  width: 44px; height: 44px; display: grid; place-items: center; cursor: pointer;
+  background: var(--card); border: 1px solid var(--edge); border-radius: 12px; color: var(--ink);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}
+.menu-btn:hover { border-color: var(--ink-dim); }
+.menu-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.menu-btn .bars { position: relative; width: 18px; height: 12px; }
+.menu-btn .bars span {
+  position: absolute; left: 0; width: 100%; height: 2px; border-radius: 2px; background: currentColor;
+  transition: transform .2s ease, opacity .2s ease, top .2s ease;
+}
+.menu-btn .bars span:nth-child(1) { top: 0; }
+.menu-btn .bars span:nth-child(2) { top: 5px; }
+.menu-btn .bars span:nth-child(3) { top: 10px; }
+.menu-btn[aria-expanded="true"] .bars span:nth-child(1) { top: 5px; transform: rotate(45deg); }
+.menu-btn[aria-expanded="true"] .bars span:nth-child(2) { opacity: 0; }
+.menu-btn[aria-expanded="true"] .bars span:nth-child(3) { top: 5px; transform: rotate(-45deg); }
+@media (prefers-reduced-motion: reduce) { .menu-btn .bars span { transition: none; } }
+
+.panel {
+  position: fixed; left: 16px; bottom: calc(16px + 44px + 8px + env(safe-area-inset-bottom, 0px));
+  max-height: calc(100% - 100px); overflow-y: auto;
+  width: min(320px, calc(100% - 32px));
+  display: grid; gap: 10px; padding: 14px;
+  background: var(--card); border: 1px solid var(--edge); border-radius: 12px; color: var(--ink);
+  font-family: var(--font-display);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}
+.panel h1 { margin: 0; font-size: .95rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.field { display: grid; gap: 4px; }
+.field-label, .row label { font-family: var(--font-data); font-size: .68rem; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-dim); }
+.row { display: grid; grid-template-columns: 82px 1fr 64px; align-items: center; gap: 8px; }
+.row input[type="range"] { width: 100%; accent-color: var(--accent); min-width: 0; }
+.row output { font-family: var(--font-data); font-size: .72rem; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); }
+.panel input:focus-visible, .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 2px; border: 1px solid var(--edge); border-radius: 8px; background: rgba(255, 255, 255, .04); }
+.seg button {
+  font: 500 .8rem/1 var(--font-display); color: var(--ink-dim);
+  background: transparent; border: 0; border-radius: 6px; padding: 7px 6px; cursor: pointer;
+}
+.seg button:hover { color: var(--ink); }
+.seg button[aria-pressed="true"] { color: var(--bg); background: var(--accent); }
+.note { margin: 0; font-family: var(--font-data); font-size: .66rem; line-height: 1.5; color: var(--ink-dim); }
+
+@media (max-width: 480px) {
+  .panel { width: calc(100% - 32px); gap: 8px; padding: 12px; }
+}
+
+.hint {
+  position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  margin: 0; max-width: calc(100% - 92px); text-align: right;
+  font-family: var(--font-data); font-size: .7rem; letter-spacing: .04em; color: var(--ink-dim);
+  pointer-events: none; transition: opacity .6s ease;
+}
+.hint.gone { opacity: 0; }
+
+.nogl {
+  position: fixed; inset: 0; display: grid; place-items: center; padding: 16px;
+  text-align: center; color: var(--ink-dim); font-size: .95rem;
+}
+
+/* visit counter (functions/api/visits.js); hidden when the counter cannot be reached */
+.visits {
+  position: fixed; z-index: 20; pointer-events: none;
+  padding: 6px 12px; border-radius: 999px; font: 500 .76rem/1.2 system-ui, sans-serif;
+  color: rgba(255,255,255,.78); background: rgba(10,14,24,.55); border: 1px solid rgba(255,255,255,.14);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); font-variant-numeric: tabular-nums;
+}
+.visits { left: 16px; top: 16px; }
+@media (max-width: 520px) { .visits { font-size: .7rem; padding: 4px 10px; } }
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="A campfire in a forest clearing at night, drawn in coloured ASCII letters: flames, sparks and smoke rising from a ring of stones, a tent and pine trees in silhouette, and a sky full of stars with the Milky Way. Click the fire to add a log, or the sky for a shooting star."></canvas>
+<div class="visits" id="visits" hidden></div>
+<div class="hud" id="hud-tl"></div>
+<div class="hud" id="hud-tr"></div>
+<div class="hud" id="hud-bl"></div>
+
+<button class="menu-btn" id="menu" type="button" aria-label="Settings" aria-expanded="false" aria-controls="panel">
+  <span class="bars" aria-hidden="true"><span></span><span></span><span></span></span>
+</button>
+
+<form class="panel" id="panel" autocomplete="off" hidden>
+  <h1>ASCII Campfire</h1>
+  <div class="field">
+    <span class="field-label" id="wind-label">Wind</span>
+    <div class="seg" role="group" aria-labelledby="wind-label">
+      <button type="button" data-wind="calm" aria-pressed="false">Calm</button>
+      <button type="button" data-wind="breeze" aria-pressed="true">Breeze</button>
+      <button type="button" data-wind="gusty" aria-pressed="false">Gusty</button>
+    </div>
+  </div>
+  <div class="field">
+    <span class="field-label" id="fire-label">Fire and sky</span>
+    <div class="seg" role="group" aria-labelledby="fire-label">
+      <button type="button" id="log">Add a log</button>
+      <button type="button" id="star">Shooting star</button>
+    </div>
+  </div>
+  <div class="row"><label for="cell">Cell size</label><input id="cell" type="range" min="0" max="4" step="1" value="1"><output for="cell" id="cell-v">5 px</output></div>
+  <div class="field">
+    <span class="field-label" id="cap-label">Capture</span>
+    <div class="seg" role="group" aria-labelledby="cap-label">
+      <button type="button" id="shot">Screenshot</button>
+      <button type="button" id="rec" aria-pressed="false">Record</button>
+    </div>
+  </div>
+  <p class="note">Click the fire to add a log: it flares up and throws sparks. Click the sky for a shooting star. Left alone, the fire burns down to embers. Keys: W wind · L add a log · T shooting star · H cell size · S screenshot · V record · Space pause · R restart.</p>
+</form>
+
+<p class="hint" id="hint">Click the fire to add a log</p>
+
+<div class="nogl" id="nogl" hidden>This page needs WebGL. Turn on hardware acceleration in your browser, then reload.</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+// SIM-START: the simulation. Plain JavaScript (no THREE, no DOM), so checks/sim-check.mjs can cut it out and run it.
+// The Python terminal version ports this block line for line; keep the two in step. The view is WORLD_H units
+// tall with y up from the bottom edge; x runs across and the layout scales with the view's width.
+const TAU = Math.PI * 2;
+const WIND_MODES = ['calm', 'breeze', 'gusty'];
+const WIND = { calm: [0.3, 0], breeze: [2.4, 0.35], gusty: [6, 0.9] };   // wind (units/s), gust strength
+const WORLD_H = 60;
+const FAR_BASE = 22, NEAR_BASE = 20.6;   // the far and near rows of pines stand on these heights; the clearing is below
+const FUEL_START = 1, FUEL_MAX = 1.4, LOG_FUEL = 0.45, MAX_LOGS = 7, LOG_BURN = 90, EMBER_AT = 0.12;
+const MAX_SPARKS = 500, BURST = 70, MAX_SMOKE = 160;
+const SHOOT_FIRST = [4, 9], SHOOT_GAP = [9, 20], SHOOT_TRAIL = 16;
+const SKY0 = 0.6, SKY_RATE = 0.0025, MW_OFF = -8, STAR_DENSITY = 0.16, MAX_STARS = 8000;
+const FIRE_HIT = 8, STONES = 14, EMBER_COUNT = 90;
+
+function rng(seed) {
+  let a = seed >>> 0;
+  const r = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  r.uniform = (lo, hi) => lo + (hi - lo) * r();
+  return r;
+}
+function hash2(x, y) {
+  let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function vnoise(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = hash2(xi, yi), b = hash2(xi + 1, yi), c = hash2(xi, yi + 1), d = hash2(xi + 1, yi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+// ---- the clearing: everything stands at a fraction of the view's width W
+function layout(W) {
+  return {
+    W,
+    fire: [0.5 * W, 9.5],                            // centre x and the height of the fire's base
+    tent: [0.2 * W, 13, 17, 11],                    // centre x, base y, width, height
+    bench: [0.64 * W, 3.4, 0.84 * W, 5.2, 1.6],     // a log to sit on in front: left end, right end, radius
+    pole: [0.86 * W, 82],                           // the sky turns around this point, above the top right corner
+    pines: [[0.965 * W, -2, 64, 10.5], [-0.005 * W, -2, 56, 7.5]],   // the two big pines framing the view: x, base, height, half width
+  };
+}
+// The edge of the clearing, and the tree line behind it: a near row of tall pines with gaps, a far row of shorter ones,
+// and dark undergrowth at their feet. treeAt returns 2 near pine, 1 far pine, 3 undergrowth, 0 open sky.
+function clearingEdge(x) { return NEAR_BASE - 0.3 + 0.8 * vnoise(x * 0.3, 7); }
+function pineHit(x, y, row) {
+  const sp = row ? 5.2 : 2.7, base = row ? NEAR_BASE : FAR_BASE, k = Math.floor(x / sp);
+  for (let j = k - 1; j <= k + 1; j++) {
+    if (row === 1 && hash2(j, 53) < 0.3) continue;                 // gaps in the near row
+    const cx = (j + 0.5 + 0.6 * (hash2(j, 31 + row) - 0.5)) * sp;
+    const h = row ? 9 + 9 * hash2(j, 37) : 6 + 6 * hash2(j, 41);
+    const w = row ? 2.8 + 0.8 * hash2(j, 43) : 1.7 + 0.5 * hash2(j, 47);
+    const q = (y - base) / h;
+    if (q < 0 || q >= 1) continue;
+    const tier = q * 5 - Math.floor(q * 5);                         // five tiers of boughs, wide at the bottom of each
+    const hw = w * (1 - q) * (0.6 + 0.4 * (1 - tier)) + 0.15;
+    if (Math.abs(x - cx) < hw) return true;
+  }
+  return false;
+}
+function treeAt(x, y) {
+  if (pineHit(x, y, 1)) return 2;
+  if (pineHit(x, y, 0)) return 1;
+  if (y < FAR_BASE + 0.8 + 1.4 * vnoise(x * 0.45, 2)) return 3;
+  return 0;
+}
+// The Milky Way's brightness at (x, y) with the sky turned by ang: a soft band with a dark dust lane and grainy star dust.
+function skyBand(sim, x, y, ang) {
+  const dx = x - sim.L.pole[0], dy = y - sim.L.pole[1], c = Math.cos(ang), s = Math.sin(ang);
+  const u = dx * c + dy * s, v = -dx * s + dy * c;
+  const d = v - MW_OFF + 6 * (vnoise(u * 0.03, 1.7) - 0.5);
+  let b = Math.exp(-(d * d) / 64) * (0.45 + 0.55 * vnoise(u * 0.09, v * 0.16));
+  const rift = d - 1 + 3 * (vnoise(u * 0.06, 4.1) - 0.5);
+  b *= 1 - 0.7 * Math.exp(-(rift * rift) / 3);
+  if (b > 0.25 && hash2(Math.floor(u * 2.2), Math.floor(v * 2.2)) > 0.9) b *= 1.9;
+  return b;
+}
+const skyAngle = (sim) => SKY0 + SKY_RATE * sim.t;
+
+function makeSim(aspect, seed = 1, wind = 'breeze') {
+  const Wu = WORLD_H * aspect;
+  const sim = { seed, mode: wind, Wu, Hu: WORLD_H, t: 0, r: rng(seed * 977 + 13), L: layout(Wu), wind: WIND[wind][0], lean: 0,
+                fuel: FUEL_START, flare: 0, light: 0, logs: [], logId: 0, stones: [], embers: [], stars: [], sparks: [], smoke: [],
+                shooting: [], sparkAcc: 0, smokeAcc: 0, shootTimer: 0, shots: 0 };
+  const r = sim.r, [fx, fy] = sim.L.fire;
+  for (let i = 0; i < STONES; i++) {
+    const a = i / STONES * TAU + (r() - 0.5) * 0.25;
+    const rx = 1.1 + 0.5 * r(), ry = 0.7 + 0.35 * r(), shade = 0.8 + 0.4 * r();
+    sim.stones.push({ x: fx + 7.2 * Math.cos(a), y: fy - 0.2 + 2.2 * Math.sin(a), rx, ry, shade, front: Math.sin(a) < 0 });
+  }
+  sim.stones.sort((p, q) => q.y - p.y);                             // far stones first, so the near ones cover them
+  for (let i = 0; i < EMBER_COUNT; i++) {
+    const a = r() * TAU, rr = Math.sqrt(r());
+    sim.embers.push({ x: fx + 5.2 * rr * Math.cos(a), y: fy - 0.1 + 1.3 * rr * Math.sin(a), ph: r() * 10, size: 0.45 + 0.35 * r() });
+  }
+  for (const off of [-5.6, -2.6, 2.5, 5.5]) {
+    sim.logs.push({ x0: fx + off + (r() - 0.5) * 0.6, age: 20 + r() * 30, id: sim.logId++ });
+  }
+  const [px, py] = sim.L.pole;
+  const rmax = Math.hypot(Math.max(px, Wu - px), py - FAR_BASE), rmin = Math.max(0, py - WORLD_H - 1);
+  const n = Math.min(MAX_STARS, Math.floor(STAR_DENSITY * Math.PI * (rmax * rmax - rmin * rmin)));
+  for (let i = 0; i < n; i++) {
+    const rad = Math.sqrt(rmin * rmin + r() * (rmax * rmax - rmin * rmin)), th = r() * TAU, b = 0.2 + 0.7 * r() ** 3;
+    sim.stars.push({ rad, th, b, f: 0.8 + 2.5 * r(), ph: r() * TAU, tint: r(), size: 0.2 + 0.25 * b });
+  }
+  sim.shootTimer = r.uniform(SHOOT_FIRST[0], SHOOT_FIRST[1]);
+  sim.light = fireLight(sim);
+  return sim;
+}
+
+function setWind(sim, mode) { if (WIND_MODES.includes(mode)) sim.mode = mode; }
+// How big the flames are: the fuel left, shrinking smoothly to nothing as it burns down to embers, plus a flare after a new log.
+function flameLevel(sim) { return (sim.fuel > EMBER_AT ? Math.min(sim.fuel, FUEL_MAX) : sim.fuel * sim.fuel / EMBER_AT) + 0.45 * sim.flare; }
+function emberHeat(sim) { return 0.5 + 0.5 * Math.min(1, sim.fuel * 2); }
+function fireLight(sim) { return (0.22 * emberHeat(sim) + 0.85 * Math.min(1.3, flameLevel(sim))) * (0.86 + 0.14 * vnoise(sim.t * 7, 2.5)); }
+function fireTint(I) { const k = Math.min(1, I); return [1, 0.5 + 0.4 * k, 0.22 + 0.35 * k]; }   // a low fire's light is redder
+// The fire's light at (x, y), used to light the tent, the stones, the logs and the bench.
+function fireLit(sim, x, y) {
+  const [fx, fy] = sim.L.fire, dx = (x - fx) / 30, dy = (y - fy - 4) / 18;
+  return sim.light * Math.exp(-(dx * dx + dy * dy));
+}
+
+function spawnSpark(sim, burst) {
+  const r = sim.r, [fx, fy] = sim.L.fire, L = flameLevel(sim);
+  const x = fx + (r() - 0.5) * (burst ? 7 : 4), y = fy + 0.5 + r() * (burst ? 4 : 1 + 6 * Math.min(1, L));
+  const vx = (r() - 0.5) * (burst ? 8 : 2.5), vy = burst ? 9 + r() * 14 : 6 + r() * 6;
+  sim.sparks.push({ x, y, vx, vy, age: 0, life: (burst ? 2 : 1.6) + r() * 2.4, ph: r() * TAU });
+  if (sim.sparks.length > MAX_SPARKS) sim.sparks.shift();
+}
+function stepSparks(sim, dt) {
+  sim.sparkAcc += (1 + 10 * Math.min(1.2, flameLevel(sim))) * dt;
+  while (sim.sparkAcc >= 1) { sim.sparkAcc -= 1; spawnSpark(sim, false); }
+  for (const s of sim.sparks) {
+    s.vx += (sim.wind * 0.9 - s.vx) * Math.min(1, dt * 1.2);
+    s.vy += (4.5 - s.vy) * Math.min(1, dt * 0.9);
+    s.x += (s.vx + 1.4 * Math.sin(s.age * 6 + s.ph)) * dt;
+    s.y += s.vy * dt;
+    s.age += dt;
+  }
+  sim.sparks = sim.sparks.filter((s) => s.age < s.life);
+}
+function stepSmoke(sim, dt) {
+  const r = sim.r, [fx, fy] = sim.L.fire, L = flameLevel(sim);
+  sim.smokeAcc += (1.5 + 3.5 * Math.min(1, L)) * dt;
+  while (sim.smokeAcc >= 1) {
+    sim.smokeAcc -= 1;
+    const x = fx + (r() - 0.5) * 3, y = fy + 3 + 11 * Math.min(1.2, L) * (0.6 + 0.4 * r());
+    sim.smoke.push({ x, y, age: 0, life: 7 + 5 * r(), ph: r() * TAU });
+    if (sim.smoke.length > MAX_SMOKE) sim.smoke.shift();
+  }
+  for (const p of sim.smoke) {
+    p.x += (sim.wind * 0.75 * (0.4 + p.age / p.life) + 0.6 * Math.sin(p.age * 0.8 + p.ph)) * dt;
+    p.y += (2.0 + 0.5 * Math.sin(p.age * 1.3 + p.ph)) * dt;
+    p.age += dt;
+  }
+  sim.smoke = sim.smoke.filter((p) => p.age < p.life && p.y < sim.Hu + 6);
+}
+// A shooting star from (x, y), or from a random point high in the sky. It always draws the same random numbers.
+function launchStar(sim, x, y) {
+  const r = sim.r, dir = r() < 0.5 ? -1 : 1, ang = 0.3 + r() * 0.45, sp = 50 + r() * 30;
+  const rx = (0.1 + 0.8 * r()) * sim.Wu, ry = 44 + r() * 14, life = 0.55 + r() * 0.45;
+  sim.shooting.push({ x: x === null ? rx : x, y: y === null ? ry : y, vx: dir * Math.cos(ang) * sp, vy: -Math.sin(ang) * sp, age: 0, life });
+  sim.shots++;
+  return 'a shooting star';
+}
+function shootingStar(sim) { return launchStar(sim, null, null); }
+function stepShooting(sim, dt) {
+  sim.shootTimer -= dt;
+  if (sim.shootTimer <= 0) { launchStar(sim, null, null); sim.shootTimer = sim.r.uniform(SHOOT_GAP[0], SHOOT_GAP[1]); }
+  for (const s of sim.shooting) { s.x += s.vx * dt; s.y += s.vy * dt; s.age += dt; }
+  sim.shooting = sim.shooting.filter((s) => s.age < s.life);
+}
+function addLog(sim) {
+  if (sim.fuel > FUEL_MAX - 0.05) return 'the fire is full';
+  sim.fuel = Math.min(FUEL_MAX, sim.fuel + LOG_FUEL);
+  sim.flare = 1;
+  sim.logs.push({ x0: sim.L.fire[0] + (sim.r() - 0.5) * 9, age: 0, id: sim.logId++ });
+  if (sim.logs.length > MAX_LOGS) sim.logs.shift();
+  for (let i = 0; i < BURST; i++) spawnSpark(sim, true);
+  return 'log added';
+}
+function stepSim(sim, dt) {
+  sim.t += dt;
+  const gust = WIND[sim.mode][1] * (0.45 * Math.sin(sim.t * 0.5) + 0.3 * Math.sin(sim.t * 1.9 + 1));
+  sim.wind += (WIND[sim.mode][0] * (1 + gust) - sim.wind) * Math.min(1, dt * 0.8);
+  sim.lean += (sim.wind * 0.085 + 0.05 * Math.sin(sim.t * 1.1) - sim.lean) * Math.min(1, dt * 3);
+  sim.fuel = Math.max(0, sim.fuel - (0.003 + 0.004 * sim.fuel) * dt);   // about three minutes from a full fire to embers
+  sim.flare = Math.max(0, sim.flare - dt / 1.6);
+  for (const lg of sim.logs) lg.age += dt;
+  sim.light = fireLight(sim);
+  stepSparks(sim, dt);
+  stepSmoke(sim, dt);
+  stepShooting(sim, dt);
+}
+
+// A click at (x, y): on the fire it adds a log; in the open sky it starts a shooting star there.
+function poke(sim, x, y) {
+  const [fx, fy] = sim.L.fire;
+  if (Math.abs(x - fx) < FIRE_HIT && y > fy - 3 && y < fy + 20) return addLog(sim);
+  if (y > FAR_BASE && treeAt(x, y) === 0) return launchStar(sim, x, y);
+  return 'click the fire to add a log';
+}
+
+function fireName(sim) { return sim.fuel > 1.05 ? 'roaring' : sim.fuel > 0.5 ? 'burning' : sim.fuel > EMBER_AT ? 'low' : 'embers'; }
+function statusText(sim) {
+  return `campfire · ${sim.mode} · fire ${fireName(sim)} ${Math.floor(sim.fuel * 100 + 0.5)}% · logs ${sim.logs.length} · sparks ${sim.sparks.length} · next shooting star in ${Math.ceil(sim.shootTimer)} s`;
+}
+
+// ---- drawing as points: push(x, y, r, g, b, size, layer). Layers, back to front: 0 stars and shooting stars, 1 tent,
+// stones, logs and bench, 2 smoke, 3 the two big framing pines (static), 4 embers, flames and sparks, 5 soft additive glow.
+function inTri(x, y, a, b, c) {
+  const d1 = (x - b[0]) * (a[1] - b[1]) - (a[0] - b[0]) * (y - b[1]);
+  const d2 = (x - c[0]) * (b[1] - c[1]) - (b[0] - c[0]) * (y - c[1]);
+  const d3 = (x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1]);
+  return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+}
+function emitPines(sim, push) {
+  const fx = sim.L.fire[0];
+  for (let k = 0; k < sim.L.pines.length; k++) {
+    const [px, base, h, w] = sim.L.pines[k];
+    for (let y = base; y < base + h; y += 0.3) {
+      const q = (y - base) / h, tier = q * 9 - Math.floor(q * 9);
+      const hw = w * (1 - q) * (0.55 + 0.45 * (1 - tier)) * (0.88 + 0.12 * hash2(Math.floor(y * 2), k + 5)) + 0.35;
+      for (let x = px - hw; x < px + hw; x += 0.3) {
+        if (x < -1 || x > sim.Wu + 1) continue;
+        const n = hash2(Math.floor(x * 3.3), Math.floor(y * 3.3));
+        let c = n > 0.85 ? [0.02, 0.03, 0.03] : [0.006, 0.01, 0.012];
+        if (hw - Math.abs(x - px) < 0.9 && (x - px) * (fx - px) > 0 && y < 40) {   // the side toward the fire catches its light
+          const k2 = 1 - y / 40;
+          c = [c[0] + 0.07 * k2, c[1] + 0.03 * k2, c[2] + 0.012 * k2];
+        }
+        push(x, y, c[0], c[1], c[2], 0.36, 3);
+      }
+    }
+  }
+}
+// The parts that never move, uploaded once per layout.
+function emitStatic(sim, push) {
+  emitPines(sim, push);
+}
+
+function emitStars(sim, push) {
+  const ang = skyAngle(sim), [px, py] = sim.L.pole;
+  for (const s of sim.stars) {
+    const th = s.th + ang, x = px + s.rad * Math.cos(th), y = py + s.rad * Math.sin(th);
+    if (x < 0 || x > sim.Wu || y > sim.Hu || y < FAR_BASE) continue;
+    if (treeAt(x, y) !== 0) continue;
+    const b = s.b * (0.6 + 0.4 * Math.sin(sim.t * s.f + s.ph));
+    const c = s.tint < 0.7 ? [0.8, 0.85, 1] : s.tint < 0.9 ? [1, 0.85, 0.65] : [0.65, 0.75, 1];
+    push(x, y, c[0] * b, c[1] * b, c[2] * b, s.size, 0);
+  }
+}
+function emitShooting(sim, push) {
+  for (const s of sim.shooting) {
+    const a = Math.sin(Math.PI * s.age / s.life);
+    for (let k = 0; k < SHOOT_TRAIL; k++) {
+      const x = s.x - s.vx * k * 0.012, y = s.y - s.vy * k * 0.012;
+      if (y < FAR_BASE || treeAt(x, y) !== 0) continue;
+      const f = a * (1 - k / SHOOT_TRAIL) ** 1.5;
+      push(x, y, 0.95 * f, 0.97 * f, 1.0 * f, 0.6 * (1 - k / (SHOOT_TRAIL * 1.3)), 0);
+    }
+    if (s.y > FAR_BASE && treeAt(s.x, s.y) === 0) push(s.x, s.y, 0.25 * a, 0.27 * a, 0.32 * a, 4, 5);
+  }
+}
+function emitTent(sim, push) {
+  const [tx, base, w, h] = sim.L.tent, tn = fireTint(sim.light);
+  const A = [tx + 1.5, base + h], B = [tx - w / 2 + 3, base], C = [tx + w / 2, base];
+  const A2 = [tx - 5, base + h - 0.6], B2 = [tx - w / 2 - 2.5, base + 1.4];
+  const D = [tx + 1.5, base + h * 0.7], D0 = [tx - 1.6, base], D1 = [tx + 4.4, base];   // the open door, a lantern inside
+  const FAB = [0.36, 0.2, 0.08], lamp = 0.75 + 0.25 * vnoise(sim.t * 1.3, 4.2);
+  for (let y = base + 0.15; y < base + h; y += 0.3) {
+    for (let x = B2[0]; x < C[0]; x += 0.3) {
+      let face;
+      if (inTri(x, y, A, B, C)) face = inTri(x, y, D, D0, D1) ? -1 : 0.85;
+      else if (inTri(x, y, B, A, A2) || inTri(x, y, B, A2, B2)) face = 0.18;
+      else continue;
+      if (face < 0) {
+        const g = Math.max(0, 1 - Math.hypot((x - tx - 1.5) / 3, (y - base - 1.8) / 3)) * lamp;
+        push(x, y, 0.05 + 0.5 * g, 0.03 + 0.3 * g, 0.015 + 0.08 * g, 0.36, 1);
+        continue;
+      }
+      const lt = fireLit(sim, x, y) * face, seam = (Math.abs(x - A[0]) < 0.25 ? 0.7 : 1) * (0.85 + 0.15 * Math.sin((x - A[0]) * 2.2 + (y - base) * 0.4));
+      push(x, y, FAB[0] * (0.2 + 3.2 * lt * tn[0]) * seam, FAB[1] * (0.2 + 3.2 * lt * tn[1]) * seam, FAB[2] * (0.2 + 3.2 * lt * tn[2]) * seam, 0.36, 1);
+    }
+  }
+  for (const [a, b] of [[A, [C[0] + 3, base - 0.6]], [A2, [B2[0] - 2.5, base - 0.4]]]) {   // guy ropes
+    for (let t = 0; t <= 1; t += 0.02) {
+      const x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t, lt = fireLit(sim, x, y);
+      push(x, y, 0.06 + 0.4 * lt * tn[0], 0.05 + 0.4 * lt * tn[1], 0.04 + 0.4 * lt * tn[2], 0.22, 1);
+    }
+  }
+}
+function emitStones(sim, push) {
+  const [fx, fy] = sim.L.fire, tn = fireTint(sim.light);
+  for (const st of sim.stones) {
+    for (let y = st.y - st.ry; y < st.y + st.ry; y += 0.22) {
+      for (let x = st.x - st.rx; x < st.x + st.rx; x += 0.22) {
+        const qx = (x - st.x) / st.rx, qy = (y - st.y) / st.ry;
+        if (qx * qx + qy * qy >= 1) continue;
+        const inner = (fx - st.x) * (x - st.x) / (Math.abs(fx - st.x) + 1e-6) / st.rx;
+        const face = clamp(0.25 + 0.5 * qy + 0.35 * inner - (st.front ? 0.2 : 0), 0, 1);
+        const k = st.shade * (0.15 + 2.2 * fireLit(sim, x, y) * face);
+        push(x, y, 0.2 * k * (0.5 + 0.5 * tn[0]), 0.19 * k * (0.5 + 0.5 * tn[1]), 0.18 * k * (0.5 + 0.5 * tn[2]), 0.3, 1);
+      }
+    }
+  }
+}
+function emitLogs(sim, push) {
+  const [fx, fy] = sim.L.fire, heat = 0.3 * emberHeat(sim) + 0.7 * Math.min(1, flameLevel(sim));
+  for (const lg of sim.logs) {
+    const b = Math.min(1, lg.age / LOG_BURN), top = 7.5 * (1 - 0.5 * b), x1 = fx + (lg.x0 - fx) * 0.18, y0 = fy - 0.4, y1 = fy + top;
+    const len = Math.hypot(x1 - lg.x0, y1 - y0), n = Math.ceil(len / 0.22 - 1e-9), nx = -(y1 - y0) / len, ny = (x1 - lg.x0) / len;
+    const ch = Math.min(1, lg.age / 8);                                 // fresh wood chars black within seconds
+    const c = [0.3 + (0.035 - 0.3) * ch, 0.19 + (0.03 - 0.19) * ch, 0.1 + (0.028 - 0.1) * ch];
+    for (let a = 0; a <= n; a++) {
+      const t = a / n, x = lg.x0 + (x1 - lg.x0) * t, y = y0 + (y1 - y0) * t;
+      for (let o = -2; o <= 2; o++) {
+        const crack = hash2(Math.floor(t * 14), lg.id * 7 + o + 1) > 0.5;   // glowing cracks in the charred wood
+        const g = crack ? heat * (0.45 + 0.55 * vnoise(sim.t * 2.2 + t * 4, lg.id + o * 0.5)) * ch : 0;
+        push(x + nx * o * 0.22, y + ny * o * 0.22, c[0] + g, c[1] + 0.35 * g * g, c[2] + 0.04 * g, 0.34, 1);
+      }
+    }
+  }
+}
+function emitBench(sim, push) {
+  const [x0, y0, x1, y1, rad] = sim.L.bench, tn = fireTint(sim.light), BARK = [0.16, 0.1, 0.06];
+  const len = Math.hypot(x1 - x0, y1 - y0), n = Math.ceil(len / 0.28 - 1e-9), m = Math.ceil(2 * rad / 0.28 - 1e-9);
+  const nx = -(y1 - y0) / len, ny = (x1 - x0) / len;
+  for (let a = 0; a <= n; a++) {
+    const t = a / n;
+    for (let bb = 0; bb < m; bb++) {
+      const o = (bb / (m - 1) - 0.5) * 2 * rad, x = x0 + (x1 - x0) * t + nx * o, y = y0 + (y1 - y0) * t + ny * o;
+      const round = Math.sqrt(Math.max(0, 1 - (o / rad) ** 2)), top = o / rad;
+      const ridge = hash2(Math.floor(t * 40), Math.floor((o + rad) * 3)) > 0.6 ? 1.15 : 0.8;
+      const lt = fireLit(sim, x, y) * (0.35 + 0.65 * clamp(top * 0.8 + 0.4, 0, 1));
+      const k = (0.3 * round + 4.0 * lt) * ridge;
+      push(x, y, BARK[0] * k * (0.4 + 0.6 * tn[0]), BARK[1] * k * (0.4 + 0.6 * tn[1]), BARK[2] * k * (0.4 + 0.6 * tn[2]), 0.36, 1);
+    }
+  }
+  const lt = fireLit(sim, x0, y0);                                    // the sawn end, facing the fire, with its rings
+  for (let y = y0 - rad; y < y0 + rad; y += 0.22) {
+    for (let x = x0 - 0.55 * rad; x < x0 + 0.55 * rad; x += 0.22) {
+      const rr = Math.hypot((x - x0) / (0.55 * rad), (y - y0) / rad);
+      if (rr >= 1) continue;
+      const k = rr > 0.85 ? 0.5 : 0.8 + 0.2 * Math.sin(rr * 18);
+      const f = k * (0.18 + 2.4 * lt);
+      push(x, y, 0.42 * f * tn[0], 0.3 * f * tn[1], 0.17 * f * tn[2], 0.3, 1);
+    }
+  }
+}
+function emitSmoke(sim, push) {
+  for (const p of sim.smoke) {
+    const k = p.age / p.life, a = Math.max(0, Math.sin(Math.PI * k)) ** 1.5 * 0.5, w = a * Math.max(0, 1 - p.age / 2.5) * sim.light;
+    push(p.x, p.y, 0.07 * a + 0.16 * w, 0.07 * a + 0.06 * w, 0.085 * a + 0.012 * w, 2 + 5 * k, 2);
+  }
+}
+function emitEmbers(sim, push) {
+  const eh = emberHeat(sim);
+  for (let i = 0; i < sim.embers.length; i++) {
+    const e = sim.embers[i], h = eh * (0.35 + 0.65 * vnoise(sim.t * 1.6 + e.ph, i * 0.37));
+    push(e.x, e.y, h, 0.22 * h + 0.3 * h * h, 0.03 * h, e.size, 4);
+  }
+}
+const FLAME = [[0, 1, 0.98, 0.85], [0.2, 1, 0.88, 0.45], [0.42, 1, 0.6, 0.12], [0.68, 0.95, 0.32, 0.04], [1, 0.5, 0.08, 0.02]];
+function flameColour(v) {
+  for (let i = 1; i < FLAME.length; i++) {
+    if (v <= FLAME[i][0]) {
+      const a = FLAME[i - 1], b = FLAME[i], t = (v - a[0]) / (b[0] - a[0]);
+      return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t];
+    }
+  }
+  return [FLAME[4][1], FLAME[4][2], FLAME[4][3]];
+}
+// The flames: seven tongues of fire whose heights and widths dance with noise, leaning with the wind. A point's colour
+// runs from white-yellow in the core through orange to red at the tips and edges.
+function emitFlames(sim, push) {
+  const L = flameLevel(sim), [fx, f0] = sim.L.fire, fy = f0 + 1.2, FS = 0.28;
+  if (L < 0.03) return;
+  const tongues = [];
+  let hmax = 0;
+  for (let k = 0; k < 7; k++) {
+    const mult = 1.25 - 0.17 * Math.abs(k - 3);
+    const x = fx + (k - 3) * 0.85 + 1.0 * (vnoise(sim.t * 1.7, k * 5.3) - 0.5);
+    const h = (1.5 + 15 * L) * (0.35 + 0.65 * vnoise(sim.t * 2.8, k * 3.1 + 7)) * mult;
+    const w = (0.45 + 0.7 * Math.min(L, 1.2)) * (0.7 + 0.6 * vnoise(sim.t * 1.3, k * 2.3 + 3));
+    tongues.push([x, h, w, k]);
+    hmax = Math.max(hmax, h);
+  }
+  const reach = Math.abs(sim.lean) * hmax * hmax * 0.03 + 0.6;
+  for (let y = fy - 0.2 + FS / 2; y < fy - 0.2 + hmax; y += FS) {
+    const yy = y - fy + 0.2;
+    const shift = sim.lean * yy * yy * 0.03 + 0.4 * Math.sin(yy * 0.7 - sim.t * 5) * yy / hmax;
+    for (let x = fx - 7 - reach; x < fx + 7 + reach; x += FS) {
+      const x0 = x - shift;
+      let best = 2;
+      for (const [tx, th, tw, k] of tongues) {
+        if (yy >= th) continue;
+        const fr = yy / th, hw = tw * (1 - fr) ** 0.85 * (1 + 0.25 * Math.sin(yy * 2.1 - sim.t * 11 + k * 1.7)) + 0.25 * (1 - fr);
+        const e = Math.abs(x0 - tx) / hw;
+        if (e < 1) { const v = Math.max(fr * 1.05, e * e * 0.9); if (v < best) best = v; }
+      }
+      if (best < 1) { const c = flameColour(Math.min(1, best)); push(x, y, c[0], c[1], c[2], FS * 1.25, 4); }
+    }
+  }
+  for (const [tx, th, tw, k] of tongues) {                          // licks of flame that break off the tips and fade
+    const ph = sim.t * 1.9 + k * 0.37, u = ph - Math.floor(ph), yy = th * (0.8 + 0.55 * u), rad = tw * 0.6 * (1 - u) + 0.15;
+    const cy = fy - 0.2 + yy, cx = tx + sim.lean * yy * yy * 0.03 + 0.5 * Math.sin(ph * 3 + k);
+    for (let y = cy - rad * 1.8; y < cy + rad * 1.8; y += FS) {
+      for (let x = cx - rad; x < cx + rad; x += FS) {
+        const qx = (x - cx) / rad, qy = (y - cy) / (rad * 1.8);
+        if (qx * qx + qy * qy >= 1) continue;
+        const c = flameColour(0.6 + 0.4 * u);
+        push(x, y, c[0], c[1], c[2], FS * 1.25, 4);
+      }
+    }
+  }
+}
+function emitSparks(sim, push) {
+  for (const s of sim.sparks) {
+    const k = 1 - s.age / s.life, b = (0.35 + 0.9 * k) * (0.75 + 0.25 * Math.sin(s.age * 25 + s.ph));
+    push(s.x, s.y, b, (0.45 + 0.5 * k) * b, 0.15 * k * b, 0.5, 4);
+  }
+}
+// The parts that move or change, every frame.
+function emitDynamic(sim, push) {
+  emitStars(sim, push);
+  emitShooting(sim, push);
+  emitTent(sim, push);
+  emitStones(sim, push);
+  emitLogs(sim, push);
+  emitBench(sim, push);
+  emitSmoke(sim, push);
+  emitEmbers(sim, push);
+  emitFlames(sim, push);
+  emitSparks(sim, push);
+  const [fx, fy] = sim.L.fire, I = sim.light, L = flameLevel(sim), eh = emberHeat(sim);
+  if (L > 0.05) push(fx, fy + 3 + 3 * Math.min(1, L), 0.6 * I, 0.42 * I, 0.15 * I, 8 + 10 * Math.min(1.2, L), 5);
+  push(fx, fy, 0.3 * eh, 0.08 * eh, 0.01 * eh, 11, 5);
+  const [tx, base] = sim.L.tent;
+  push(tx + 1.5, base + 2, 0.22, 0.12, 0.03, 6, 5);
+}
+// SIM-END
+
+// ---------- config ----------
+const params = new URLSearchParams(location.search);
+const RAMP = ' .,:-~=+*vxo%#&W@';
+const CELL_SIZES = [4, 5, 6, 8, 10];
+const SEED = 1;
+const LAYER_MAX = [3000, 9000, 1000, 14000, 8000, 300];
+// Colour management off before the first THREE.Color is built, so colours reach the shaders unchanged.
+THREE.ColorManagement.enabled = false;
+const BG = new THREE.Color(0x04060e);
+
+const state = {
+  wind: WIND_MODES.includes(params.get('wind')) ? params.get('wind') : 'breeze',
+  paused: false, cellIdx: 1, recording: false,
+};
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+if (reduceMotion.matches) state.paused = true;
+
+// ---------- renderer + ASCII pass ----------
+const canvas = document.getElementById('c');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: false });
+} catch (err) {
+  document.getElementById('nogl').hidden = false;
+  throw err;
+}
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+
+let rt = null, grid = { cols: 1, rows: 1, cw: 8, ch: 14 }, aspect = 1;
+const asciiUniforms = {
+  uScene: { value: null }, uAtlas: { value: null }, uGrid: { value: new THREE.Vector2() },
+  uCell: { value: new THREE.Vector2() }, uCount: { value: RAMP.length }, uBg: { value: BG },
+};
+const asciiMat = new THREE.ShaderMaterial({
+  uniforms: asciiUniforms,
+  vertexShader: `void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+  fragmentShader: `
+    uniform sampler2D uScene, uAtlas; uniform vec2 uGrid, uCell; uniform float uCount; uniform vec3 uBg;
+    void main(){
+      vec2 cell = floor(gl_FragCoord.xy / uCell);
+      vec3 c = texture2D(uScene, (cell + 0.5) / uGrid).rgb;
+      float lum = max(max(c.r, c.g), c.b);
+      float idx = floor(clamp(pow(lum, 0.75) * 1.1, 0.0, 0.999) * uCount);
+      vec2 local = fract(gl_FragCoord.xy / uCell);
+      float g = texture2D(uAtlas, vec2((idx + local.x) / uCount, local.y)).a;
+      vec3 col = c / max(lum, 1e-3) * (0.45 + 0.75 * lum);
+      gl_FragColor = vec4(mix(uBg, col, g), 1.0);
+    }`,
+  depthTest: false, depthWrite: false,
+});
+const asciiScene = new THREE.Scene();
+asciiScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), asciiMat));
+const screenCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+function buildAtlas(cw, ch) {
+  const cv = document.createElement('canvas');
+  cv.width = cw * RAMP.length; cv.height = ch;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `bold ${Math.round(ch * 0.82)}px Menlo, Consolas, "DejaVu Sans Mono", monospace`;
+  [...RAMP].forEach((s, i) => ctx.fillText(s, i * cw + cw / 2, ch / 2 + 1));
+  const tex = new THREE.CanvasTexture(cv);
+  tex.minFilter = tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  return tex;
+}
+
+// ---------- the clearing: sky, Milky Way, tree line and ground with the fire's light (one shader), then six point layers ----------
+// The shader uses a GLSL port of the SIM block's hash2, vnoise, clearingEdge, pineHit, treeAt and skyBand (unsigned
+// 32-bit maths, as in WebGL 2), the same maths as the terminal version's static cells.
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x000000);
+const camera = new THREE.OrthographicCamera(0, 1, WORLD_H, 0, -1, 1);
+const F = (v) => (Number.isInteger(v) ? `${v}.0` : String(v));   // a JS number as a GLSL float literal
+
+const groundUniforms = {
+  uSize: { value: new THREE.Vector2(1, WORLD_H) }, uFire: { value: new THREE.Vector3() },
+  uTint: { value: new THREE.Vector3(1, 1, 1) }, uSky: { value: new THREE.Vector3() },
+};
+const groundMat = new THREE.ShaderMaterial({
+  uniforms: groundUniforms, depthTest: false, depthWrite: false,
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `
+    precision highp float; precision highp int;
+    uniform vec2 uSize; uniform vec3 uFire, uTint, uSky;
+    varying vec2 vUv;
+    const float FAR_BASE = ${F(FAR_BASE)}, NEAR_BASE = ${F(NEAR_BASE)}, MW_OFF = ${F(MW_OFF)};
+    float hash2(int x, int y){ uint h = uint(x) * 374761393u + uint(y) * 668265263u; h = (h ^ (h >> 13u)) * 1274126177u;
+      return float(h ^ (h >> 16u)) / 4294967296.0; }
+    float vnoise(float x, float y){ float xi = floor(x), yi = floor(y), xf = x - xi, yf = y - yi;
+      float u = xf * xf * (3.0 - 2.0 * xf), v = yf * yf * (3.0 - 2.0 * yf); int X = int(xi), Y = int(yi);
+      float a = hash2(X, Y), b = hash2(X + 1, Y), c = hash2(X, Y + 1), d = hash2(X + 1, Y + 1);
+      return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; }
+    float ss(float a, float b, float x){ float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+    float clearingEdge(float x){ return NEAR_BASE - 0.3 + 0.8 * vnoise(x * 0.3, 7.0); }
+    bool pineHit(float x, float y, int row){
+      float sp = row == 1 ? 5.2 : 2.7, base = row == 1 ? NEAR_BASE : FAR_BASE; int k = int(floor(x / sp));
+      for (int j = k - 1; j <= k + 1; j++) {
+        if (row == 1 && hash2(j, 53) < 0.3) continue;
+        float cx = (float(j) + 0.5 + 0.6 * (hash2(j, 31 + row) - 0.5)) * sp;
+        float h = row == 1 ? 9.0 + 9.0 * hash2(j, 37) : 6.0 + 6.0 * hash2(j, 41);
+        float w = row == 1 ? 2.8 + 0.8 * hash2(j, 43) : 1.7 + 0.5 * hash2(j, 47);
+        float q = (y - base) / h;
+        if (q < 0.0 || q >= 1.0) continue;
+        float tier = q * 5.0 - floor(q * 5.0);
+        float hw = w * (1.0 - q) * (0.6 + 0.4 * (1.0 - tier)) + 0.15;
+        if (abs(x - cx) < hw) return true;
+      }
+      return false;
+    }
+    int treeAt(float x, float y){
+      if (pineHit(x, y, 1)) return 2;
+      if (pineHit(x, y, 0)) return 1;
+      if (y < FAR_BASE + 0.8 + 1.4 * vnoise(x * 0.45, 2.0)) return 3;
+      return 0;
+    }
+    float skyBand(float x, float y){
+      float dx = x - uSky.x, dy = y - uSky.y, c = cos(uSky.z), s = sin(uSky.z);
+      float u = dx * c + dy * s, v = -dx * s + dy * c;
+      float d = v - MW_OFF + 6.0 * (vnoise(u * 0.03, 1.7) - 0.5);
+      float b = exp(-(d * d) / 64.0) * (0.45 + 0.55 * vnoise(u * 0.09, v * 0.16));
+      float rift = d - 1.0 + 3.0 * (vnoise(u * 0.06, 4.1) - 0.5);
+      b *= 1.0 - 0.7 * exp(-(rift * rift) / 3.0);
+      if (b > 0.25 && hash2(int(floor(u * 2.2)), int(floor(v * 2.2))) > 0.9) b *= 1.9;
+      return b;
+    }
+    void main(){
+      vec2 p = vUv * uSize; float x = p.x, y = p.y, fx = uFire.x, fy = uFire.y;
+      vec3 col, fw;
+      if (y < clearingEdge(x)) {                                            // the clearing: grass, bare earth and ash by the fire
+        float s = clamp(1.0 - y / 30.0, 0.3, 1.0);
+        vec3 alb = mix(vec3(0.012, 0.02, 0.014), vec3(0.03, 0.048, 0.026), vnoise(x / (2.5 * s), y / (1.1 * s)));
+        if (hash2(int(floor(x * 2.5 / s)), int(floor(y * 1.6 / s))) > 0.82) alb *= 1.6;   // tufts of grass
+        alb *= 1.15 - 0.5 * y / NEAR_BASE;
+        float dd = (x - fx) * (x - fx) / 324.0 + (y - fy) * (y - fy) / 30.0;
+        vec3 dirt = vec3(0.05, 0.038, 0.028) * (0.85 + 0.3 * vnoise(x * 0.9, y * 1.7));
+        alb = mix(dirt, alb, ss(0.45, 1.25, dd));
+        if (dd < 0.1) alb = vec3(0.06, 0.056, 0.052) * (0.8 + 0.4 * vnoise(x * 2.0, y * 3.0));
+        float gx = (x - fx) / 26.0, gy = (y - fy + 0.5) / 9.0, w = exp(-(gx * gx + gy * gy) * 1.4);
+        col = alb; fw = alb * 6.0 * w + vec3(0.05, 0.02, 0.005) * w;
+      } else {
+        int tr = treeAt(x, y);
+        float ax = (x - fx) / 30.0, ay = (y - fy) / 18.0, w = exp(-(ax * ax + ay * ay));
+        if (tr == 2) { col = vec3(0.006, 0.011, 0.014); fw = vec3(0.08, 0.035, 0.012) * w; }
+        else if (tr == 1) { col = vec3(0.016, 0.028, 0.042); fw = vec3(0.03, 0.012, 0.004) * w; }
+        else if (tr == 3) { col = vec3(0.008, 0.014, 0.012); fw = vec3(0.09, 0.04, 0.012) * w; }
+        else {                                                                // the night sky, the Milky Way and the glow over the fire
+          float t = clamp((y - FAR_BASE) / (uSize.y - FAR_BASE), 0.0, 1.0);
+          col = mix(vec3(0.012, 0.02, 0.04), vec3(0.002, 0.004, 0.012), pow(t, 0.55)) + vec3(0.012, 0.008, 0.004) * exp(-(y - FAR_BASE) / 3.0);
+          col += skyBand(x, y) * vec3(0.15, 0.155, 0.2);
+          float kx = (x - fx) / 13.0, ky = (y - fy - 12.0) / 12.0;
+          fw = vec3(0.07, 0.025, 0.006) * exp(-(kx * kx + ky * ky));
+        }
+      }
+      gl_FragColor = vec4(col + uFire.z * uTint * fw, 1.0);
+    }`,
+});
+const groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), groundMat);
+groundMesh.frustumCulled = false;
+groundMesh.renderOrder = 0;
+scene.add(groundMesh);
+
+const pointUniforms = { uPx: { value: 1 } };
+// kind: 'square' (solid), 'round' (solid disc: stars, smoke) or 'glow' (soft additive)
+function makeLayer(max, kind) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(max * 3), 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(max * 3), 3));
+  geo.setAttribute('size', new THREE.BufferAttribute(new Float32Array(max), 1));
+  geo.setDrawRange(0, 0);
+  const frag = {
+    square: `varying vec3 vCol; void main(){ gl_FragColor = vec4(vCol, 1.0); }`,
+    round: `varying vec3 vCol; void main(){ if (length(gl_PointCoord - 0.5) > 0.5) discard; gl_FragColor = vec4(vCol, 1.0); }`,
+    glow: `varying vec3 vCol; void main(){ float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; gl_FragColor = vec4(vCol * pow(1.0 - r, 2.0), 1.0); }`,
+  }[kind];
+  const mat = new THREE.ShaderMaterial({
+    uniforms: pointUniforms, depthTest: false, depthWrite: false,
+    transparent: kind === 'glow', blending: kind === 'glow' ? THREE.AdditiveBlending : THREE.NormalBlending,
+    vertexShader: `
+      attribute vec3 color; attribute float size; uniform float uPx; varying vec3 vCol;
+      void main(){ vCol = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = max(1.0, size * uPx); }`,
+    fragmentShader: frag,
+  });
+  const pts = new THREE.Points(geo, mat);
+  pts.frustumCulled = false;
+  pts.userData.n = 0;
+  return pts;
+}
+const KINDS = ['round', 'square', 'glow', 'square', 'square', 'glow'];
+const layers = LAYER_MAX.map((max, i) => makeLayer(max, KINDS[i]));
+layers.forEach((L, i) => { L.renderOrder = i + 1; });
+scene.add(...layers);
+const STATIC_LAYERS = [3];
+
+function pushPoint(x, y, r, g, b, size, layer) {
+  const L = layers[layer], geo = L.geometry, n = L.userData.n;
+  if (n >= geo.attributes.size.count) return;
+  geo.attributes.position.array.set([x, y, 0], n * 3);
+  geo.attributes.color.array.set([r, g, b], n * 3);
+  geo.attributes.size.array[n] = size;
+  L.userData.n = n + 1;
+}
+function commit(ids) {
+  for (const i of ids) {
+    const geo = layers[i].geometry;
+    geo.setDrawRange(0, layers[i].userData.n);
+    for (const k of ['position', 'color', 'size']) geo.attributes[k].needsUpdate = true;
+  }
+}
+function uploadStatic() {
+  for (const i of STATIC_LAYERS) layers[i].userData.n = 0;
+  emitStatic(sim, pushPoint);
+  commit(STATIC_LAYERS);
+}
+const DYNAMIC_LAYERS = [0, 1, 2, 4, 5];
+function uploadDynamic() {
+  for (const i of DYNAMIC_LAYERS) layers[i].userData.n = 0;
+  emitDynamic(sim, pushPoint);
+  commit(DYNAMIC_LAYERS);
+}
+
+// ---------- simulation state ----------
+let sim = null;
+let lastClick = '';
+
+function syncView() {
+  groundUniforms.uSize.value.set(sim.Wu, sim.Hu);
+  groundUniforms.uFire.value.set(sim.L.fire[0], sim.L.fire[1], sim.light);
+  const tn = fireTint(sim.light);
+  groundUniforms.uTint.value.set(tn[0], tn[1], tn[2]);
+  groundUniforms.uSky.value.set(sim.L.pole[0], sim.L.pole[1], skyAngle(sim));
+  groundMesh.scale.set(sim.Wu, sim.Hu, 1);
+  groundMesh.position.set(sim.Wu / 2, sim.Hu / 2, 0);
+  camera.left = 0; camera.right = sim.Wu; camera.top = sim.Hu; camera.bottom = 0;
+  camera.updateProjectionMatrix();
+}
+// The layout follows the view's width, so a new size starts the night again.
+function restart() {
+  sim = makeSim(aspect, SEED, state.wind);
+  lastClick = '';
+  uploadStatic();
+}
+function changeWind(mode) {
+  if (!WIND_MODES.includes(mode)) return;
+  state.wind = mode;
+  setWind(sim, mode);
+}
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight, dpr = renderer.getPixelRatio();
+  renderer.setSize(w, h, false);
+  const size = CELL_SIZES[state.cellIdx];
+  const cw = Math.round(size * dpr), ch = Math.round(size * 1.75 * dpr);
+  const cols = Math.ceil((w * dpr) / cw), rows = Math.ceil((h * dpr) / ch);
+  grid = { cols, rows, cw, ch };
+  // 2 texels per cell across and 3.5 down, so a texel is square on screen and round points stay round.
+  const rw = cols * 2, rh = Math.round(rows * 3.5);
+  if (rt) rt.dispose();
+  rt = new THREE.WebGLRenderTarget(rw, rh, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
+  asciiUniforms.uScene.value = rt.texture;
+  if (asciiUniforms.uAtlas.value) asciiUniforms.uAtlas.value.dispose();
+  asciiUniforms.uAtlas.value = buildAtlas(cw, ch);
+  asciiUniforms.uGrid.value.set(cols, rows);
+  asciiUniforms.uCell.value.set(cw, ch);
+  pointUniforms.uPx.value = rh / WORLD_H;
+  const newAspect = (cols * cw) / (rows * ch);
+  const changed = Math.abs(newAspect - aspect) > 1e-6;
+  aspect = newAspect;
+  if (sim && changed) restart();
+}
+
+// ---------- screenshot + recording ----------
+let wantShot = false, recorder = null, chunks = [];
+function download(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function toggleRecord() {
+  if (recorder) { recorder.stop(); return; }
+  if (typeof MediaRecorder === 'undefined') return;
+  const stream = canvas.captureStream(30);
+  const type = ['video/mp4;codecs=avc1', 'video/webm;codecs=vp9', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m));
+  if (!type) return;
+  recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8e6 });
+  chunks = [];
+  recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  recorder.onstop = () => {
+    download(new Blob(chunks, { type }), `campfire.${type.startsWith('video/mp4') ? 'mp4' : 'webm'}`);
+    recorder = null; state.recording = false;
+    syncPanel();
+  };
+  recorder.start(); state.recording = true;
+}
+
+// ---------- input ----------
+const hint = document.getElementById('hint');
+const hideHint = () => hint.classList.add('gone');
+function clickAt(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  const x = (clientX - rect.left) / rect.width * sim.Wu;
+  const y = (1 - (clientY - rect.top) / rect.height) * sim.Hu;
+  lastClick = poke(sim, x, y);
+}
+function logNow() { lastClick = addLog(sim); }
+function starNow() { lastClick = shootingStar(sim); }
+canvas.addEventListener('pointerdown', (e) => { hideHint(); canvas.focus(); clickAt(e.clientX, e.clientY); });
+window.addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  // A focused panel button or slider keeps Space, Enter and the arrows for itself.
+  const inControl = e.target instanceof HTMLButtonElement || e.target instanceof HTMLInputElement;
+  if (inControl && (k === ' ' || k === 'enter' || k.startsWith('arrow'))) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  hideHint();
+  if (k === ' ') { state.paused = !state.paused; e.preventDefault(); }
+  else if (k === 'r') restart();
+  else if (k === 'w') changeWind(WIND_MODES[(WIND_MODES.indexOf(state.wind) + 1) % WIND_MODES.length]);
+  else if (k === 'l') logNow();
+  else if (k === 't') starNow();
+  else if (k === 'h') { state.cellIdx = (state.cellIdx + 1) % CELL_SIZES.length; resize(); }
+  else if (k === 's') wantShot = true;
+  else if (k === 'v') toggleRecord();
+  else return;
+  syncPanel();
+});
+window.addEventListener('resize', resize);
+
+/* ---------- panel ---------- */
+const menu = document.getElementById('menu');
+const panel = document.getElementById('panel');
+const cellInput = document.getElementById('cell'), cellOut = document.getElementById('cell-v');
+const recBtn = document.getElementById('rec');
+panel.addEventListener('submit', (e) => e.preventDefault());
+menu.addEventListener('click', () => {
+  const open = panel.hidden;
+  panel.hidden = !open;
+  menu.setAttribute('aria-expanded', String(open));
+});
+for (const b of panel.querySelectorAll('[data-wind]')) {
+  b.addEventListener('click', () => { changeWind(b.dataset.wind); syncPanel(); });
+}
+document.getElementById('log').addEventListener('click', logNow);
+document.getElementById('star').addEventListener('click', starNow);
+cellInput.max = String(CELL_SIZES.length - 1);
+cellInput.addEventListener('input', () => { state.cellIdx = Number(cellInput.value); resize(); syncPanel(); });
+document.getElementById('shot').addEventListener('click', () => { wantShot = true; });
+recBtn.addEventListener('click', () => { toggleRecord(); syncPanel(); });
+
+// Keys and buttons change the same state; this copies it back into the panel.
+function syncPanel() {
+  for (const b of panel.querySelectorAll('[data-wind]')) b.setAttribute('aria-pressed', String(b.dataset.wind === state.wind));
+  cellInput.value = String(state.cellIdx);
+  cellOut.textContent = `${CELL_SIZES[state.cellIdx]} px`;
+  recBtn.setAttribute('aria-pressed', String(state.recording));
+}
+
+// ---------- overlays ----------
+const hudBL = document.getElementById('hud-bl'), hudTR = document.getElementById('hud-tr'),
+      hudTL = document.getElementById('hud-tl'), visitsEl = document.getElementById('visits');
+function statusLine() {
+  const second = `index.html · ${CELL_SIZES[state.cellIdx]}px cells · grid ${grid.cols}×${grid.rows}${state.paused ? ' · paused' : ''}${lastClick ? ` · last click: ${lastClick}` : ''}`;
+  return `${statusText(sim)}\n${second}`;
+}
+function updateOverlays() {
+  hudBL.textContent = statusLine();
+  hudTR.textContent = `◆ t ${sim.t.toFixed(2).padStart(5, '0')}s`;
+  hudTL.textContent = state.recording ? '● REC (V to stop)' : '';
+  // The visit counter shares the top-left with the REC line, so it steps aside while a recording runs.
+  visitsEl.hidden = state.recording || !visitsEl.textContent;
+}
+
+// ---------- loop ----------
+function draw() {
+  syncView();
+  uploadDynamic();
+  renderer.setRenderTarget(rt); renderer.render(scene, camera);
+  renderer.setRenderTarget(null); renderer.render(asciiScene, screenCam);
+  if (wantShot) { wantShot = false; canvas.toBlob((b) => b && download(b, 'campfire.png')); }
+  updateOverlays();
+}
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (!state.paused) stepSim(sim, dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+
+resize();
+restart();
+syncPanel();
+requestAnimationFrame(frame);
+// Test hook. drawAt(t) restarts the night, runs it to t seconds in 1/30 s steps, pauses and draws that frame
+// (background tabs throttle requestAnimationFrame).
+window.__campfire = { state, sim: () => sim, setWind: changeWind, poke: (x, y) => poke(sim, x, y), addLog: () => addLog(sim),
+  shootingStar: () => shootingStar(sim), grid: () => grid,
+  drawAt: (t) => { restart(); while (sim.t + 1e-9 < t) stepSim(sim, Math.min(1 / 30, t - sim.t)); state.paused = true; draw(); return hudBL.textContent; } };
+
+// visit counter: one visit per browser per day, counted by functions/api/visits.js on Cloudflare.
+// If the counter cannot be reached (for example on a local server) it stays hidden.
+(async function showVisits() {
+  const el = document.getElementById('visits');
+  const key = 'campfire-visit-day';
+  const today = new Date().toISOString().slice(0, 10);
+  let counted = false;
+  try { counted = localStorage.getItem(key) === today; } catch (e) { /* storage blocked: count once per load */ }
+  try {
+    const res = await fetch('/api/visits', { method: counted ? 'GET' : 'POST', headers: { accept: 'application/json' } });
+    if (!res.ok) return;
+    const { count } = await res.json();
+    if (!Number.isFinite(count)) return;
+    try { localStorage.setItem(key, today); } catch (e) { /* fine */ }
+    el.textContent = `${new Intl.NumberFormat('en-US').format(count)} ${count === 1 ? 'visit' : 'visits'}`;
+    el.hidden = state.recording;   // updateOverlays owns this from here on, once per frame
+  } catch (e) { /* no counter: nothing to show */ }
+})();
+</script>
+</body>
+</html>
